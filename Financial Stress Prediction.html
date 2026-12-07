@@ -8395,7 +8395,8 @@ Name: liquidity_stress_next_30d, dtype: float64</pre>
 <span class="p">}</span>
 <span class="n">rows</span> <span class="o">=</span> <span class="p">[]</span>
 <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">data</span><span class="p">)</span> <span class="ow">in</span> <span class="n">runs</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-    <span class="n">s</span> <span class="o">=</span> <span class="n">cross_validate</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">cv</span><span class="o">=</span><span class="n">cv</span><span class="p">,</span> <span class="n">scoring</span><span class="o">=</span><span class="p">[</span><span class="s1">'roc_auc'</span><span class="p">,</span> <span class="s1">'neg_log_loss'</span><span class="p">])</span>
+    <span class="n">jobs</span> <span class="o">=</span> <span class="mi">1</span> <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">[</span><span class="s1">'Random Forest'</span><span class="p">,</span> <span class="s1">'Extra Trees'</span><span class="p">,</span> <span class="s1">'Gradient Boosting (Hist)'</span><span class="p">]</span> <span class="k">else</span> <span class="o">-</span><span class="mi">1</span>
+    <span class="n">s</span> <span class="o">=</span> <span class="n">cross_validate</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">cv</span><span class="o">=</span><span class="n">cv</span><span class="p">,</span> <span class="n">scoring</span><span class="o">=</span><span class="p">[</span><span class="s1">'roc_auc'</span><span class="p">,</span> <span class="s1">'neg_log_loss'</span><span class="p">],</span> <span class="n">n_jobs</span><span class="o">=</span><span class="n">jobs</span><span class="p">)</span>
     <span class="n">rows</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s1">'model'</span><span class="p">:</span> <span class="n">name</span><span class="p">,</span> <span class="s1">'roc_auc'</span><span class="p">:</span> <span class="nb">round</span><span class="p">(</span><span class="n">s</span><span class="p">[</span><span class="s1">'test_roc_auc'</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">(),</span> <span class="mi">3</span><span class="p">),</span> <span class="s1">'log_loss'</span><span class="p">:</span> <span class="nb">round</span><span class="p">(</span><span class="o">-</span><span class="n">s</span><span class="p">[</span><span class="s1">'test_neg_log_loss'</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">(),</span> <span class="mi">3</span><span class="p">)})</span>
 <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span><span class="o">.</span><span class="n">sort_values</span><span class="p">(</span><span class="s1">'log_loss'</span><span class="p">)</span>
 </pre></div>
@@ -8538,8 +8539,25 @@ Name: liquidity_stress_next_30d, dtype: float64</pre>
 </tbody>
 </table>
 <p><strong>Pattern:</strong> Gradient Boosting is best on both measures. AdaBoost ranks reasonably (0.820) but its probabilities are poor: its log loss of 0.500 is worse than predicting the 15% base rate for everyone (0.423). Naive Bayes has the worst log loss (3.049), consistent with overconfident probabilities when features are strongly related. Variation between folds was not measured.</p>
-<p><strong>Why Hist Gradient Boosting:</strong> it builds trees one after another, each correcting the previous errors (Friedman, 2001), and scikit-learn's histogram-based version is much faster than the standard one for datasets with 10,000 or more rows, which suits 40,000 rows and 281 features (scikit-learn documentation, HistGradientBoostingClassifier). HistGradientBoostingClassifier, scikit-learn documentation: <a href="https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.HistGradientBoostingClassifier.html">https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.HistGradientBoostingClassifier.html</a></p>
-<h2 id="Handling-class-imbalance">Handling class imbalance<a class="anchor-link" href="#Handling-class-imbalance">¶</a></h2><p>Stress is 15% of rows. Stratified folds keep that share in every fold. Class weighting ("balanced") was tested on the best model: ROC-AUC 0.888 (vs 0.891) but log loss 0.372 (vs 0.269). Weighting inflates the predicted probability of the minority class, which damages log loss, so it was not used. Because the score uses probabilities, the model keeps its natural probabilities. Resampling and probability calibration were not tried because of time.</p>
+<h2 id="Why-each-model">Why each model<a class="anchor-link" href="#Why-each-model">¶</a></h2><p>The models below are the ones compared on project 2 (Hist Gradient Boosting, Random Forest, Logistic Regression, Decision Tree, Extra Trees, AdaBoost and Naive Bayes). Each was scored by ROC-AUC and log loss on 5 stratified folds. For reference, always predicting the 15% base rate gives a log loss of 0.423.</p>
+<p><strong>Hist Gradient Boosting</strong> (Friedman, 2001; scikit-learn documentation) builds trees one after another, each correcting the errors of the previous ones. Friedman describes boosted trees as competitive and robust for classification, including on messy data, and scikit-learn's histogram-based version is much faster than the standard one on datasets with 10,000 or more rows, which suits 40,000 rows and 281 features. The strongest signals here are trends across months and their combinations, which trees can pick up without being told. Result: best model, ROC-AUC 0.891 and log loss 0.269 with default settings, and 0.893 and 0.268 after tuning.</p>
+<p><strong>Random Forest</strong> (Breiman, 2001) averages many trees, each grown on a random sample of the rows with a random subset of features at each split. The paper shows the forest's error depends on how strong the individual trees are and how correlated they are, so the randomness lowers the correlation. It handles a mix of numeric and 0/1 columns without scaling. Settings: 100 trees and at least 5 rows per leaf. Result: ROC-AUC 0.870 and log loss 0.318.</p>
+<p><strong>Logistic Regression</strong> (Hosmer et al., 2013) models the probability of a yes/no outcome from a weighted combination of the features, and its coefficients can be interpreted. It cannot find interactions by itself, and it is sensitive to scale, so it was fitted on standardised features after a log transform of 134 skewed money and count columns. It is the simple baseline for comparison. Result: ROC-AUC 0.828 and log loss 0.323.</p>
+<p><strong>Decision Tree</strong> (Breiman et al., 1984) repeatedly splits the data in two on the feature that separates the classes best. The result can be read as plain rules, which makes it easy to explain, but a single tree is unstable. Depth was limited to 6 to stop it memorising the training data. Result: ROC-AUC 0.806 and log loss 0.367.</p>
+<p><strong>Extra Trees</strong> (Geurts et al., 2006) is like a random forest but picks the split points at random as well as the features, which adds more randomness and speeds up training. Settings: 100 trees and at least 5 rows per leaf. Result: ROC-AUC 0.799 and log loss 0.364.</p>
+<p><strong>AdaBoost</strong> (Freund &amp; Schapire, 1997) combines many weak classifiers, each slightly better than random guessing, and gives more weight to the rows earlier ones got wrong. It is a second boosting method for comparison with gradient boosting. Result: ROC-AUC 0.820, but a log loss of 0.500, which is worse than the base-rate score of 0.423, so its probabilities are poor even though it ranks customers reasonably.</p>
+<p><strong>Naive Bayes</strong> (Domingos &amp; Pazzani, 1997) multiplies the probability of each feature given the class, assuming the features are independent. The paper shows it can classify well even when that assumption is violated, and that it can beat more powerful classifiers on training sets of common size. Many features here are built from the same monthly values, so they are related by construction, which tests that claim. Result: ROC-AUC 0.651 and log loss 3.049, the worst of the seven, consistent with overconfident probabilities.</p>
+<p><strong>Not run:</strong> Support Vector Machine and K-Nearest Neighbours were left out because they are too slow on 40,000 rows and 281 features with the time available.</p>
+<h2 id="References">References<a class="anchor-link" href="#References">¶</a></h2><ul>
+<li>Breiman, L. (2001). Random Forests. <em>Machine Learning</em>, 45(1), 5–32. doi:10.1023/A:1010933404324</li>
+<li>Breiman, L., Friedman, J. H., Olshen, R. A. &amp; Stone, C. J. (1984). <em>Classification and Regression Trees</em>. Wadsworth.</li>
+<li>Domingos, P. &amp; Pazzani, M. (1997). On the optimality of the simple Bayesian classifier under zero-one loss. <em>Machine Learning</em>, 29(2–3), 103–130. doi:10.1023/A:1007413511361</li>
+<li>Freund, Y. &amp; Schapire, R. E. (1997). A decision-theoretic generalization of on-line learning and an application to boosting. <em>Journal of Computer and System Sciences</em>, 55(1), 119–139. doi:10.1006/jcss.1997.1504</li>
+<li>Friedman, J. H. (2001). Greedy function approximation: A gradient boosting machine. <em>Annals of Statistics</em>, 29(5), 1189–1232. doi:10.1214/aos/1013203451</li>
+<li>Geurts, P., Ernst, D. &amp; Wehenkel, L. (2006). Extremely randomized trees. <em>Machine Learning</em>, 63(1), 3–42. doi:10.1007/s10994-006-6226-1</li>
+<li>Hosmer, D. W., Lemeshow, S. &amp; Sturdivant, R. X. (2013). <em>Applied Logistic Regression</em> (3rd ed.). Wiley.</li>
+<li>scikit-learn developers. <em>HistGradientBoostingClassifier</em>. scikit-learn documentation. <a href="https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.HistGradientBoostingClassifier.html">https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.HistGradientBoostingClassifier.html</a> (accessed December 2026)</li>
+</ul>
 </div>
 </div>
 </div>
@@ -8569,6 +8587,17 @@ Name: liquidity_stress_next_30d, dtype: float64</pre>
 <pre>0.888 0.372
 </pre>
 </div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=7f03513b-0374-4747-abda-da75b84c4161">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h2 id="Handling-class-imbalance">Handling class imbalance<a class="anchor-link" href="#Handling-class-imbalance">¶</a></h2><p>Stress is 15% of rows. Stratified folds keep that share in every fold. Class weighting ("balanced") was tested on the best model: ROC-AUC 0.888 (vs 0.891) but log loss 0.372 (vs 0.269). Weighting inflates the predicted probability of the minority class, which damages log loss, so it was not used. Because the score uses probabilities, the model keeps its natural probabilities. Resampling and probability calibration were not tried because of time.</p>
 </div>
 </div>
 </div>
@@ -8849,7 +8878,658 @@ dtype: float64</pre>
 </div>
 </div>
 </div>
-</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=dc925d02-b2a8-4aad-a95b-6a97626493b8">
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=04f1cfea">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h2 id="Error-Analysis-by-Segment">Error Analysis by Segment<a class="anchor-link" href="#Error-Analysis-by-Segment">¶</a></h2><p>This section evaluates the final model with 281 engineered features's performance across different customer groups to identify where the model makes the most errors.</p>
+<p>We analyse out-of-fold predictions using Log Loss, ROC-AUC, false positives, false negatives, precision, recall, and error rates.</p>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=9e718fd7-7b22-4f12-8fd4-dfc9991b8d2c">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [18]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">sklearn.model_selection</span><span class="w"> </span><span class="kn">import</span> <span class="n">cross_val_predict</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">sklearn.metrics</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">roc_auc_score</span><span class="p">,</span><span class="n">log_loss</span><span class="p">,</span> <span class="n">confusion_matrix</span><span class="p">,</span> 
+<span class="n">accuracy_score</span><span class="p">,</span> <span class="n">precision_score</span><span class="p">,</span> <span class="n">recall_score</span><span class="p">,</span> <span class="n">f1_score</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=31603507-4e3e-4539-b867-30eaac09e5e9">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [19]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="c1"># Generate out-of-fold probability predictions using the final model</span>
+<span class="k">assert</span> <span class="n">X</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">==</span> <span class="mi">281</span>
+<span class="k">assert</span> <span class="n">X</span><span class="o">.</span><span class="n">index</span><span class="o">.</span><span class="n">equals</span><span class="p">(</span><span class="n">y</span><span class="o">.</span><span class="n">index</span><span class="p">)</span> <span class="ow">and</span> <span class="n">X</span><span class="o">.</span><span class="n">index</span><span class="o">.</span><span class="n">equals</span><span class="p">(</span><span class="n">train</span><span class="o">.</span><span class="n">index</span><span class="p">)</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">HistGradientBoostingClassifier</span><span class="p">(</span><span class="n">max_iter</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span> <span class="n">learning_rate</span><span class="o">=</span><span class="mf">0.05</span><span class="p">,</span> <span class="n">max_leaf_nodes</span><span class="o">=</span><span class="mi">31</span><span class="p">,</span> <span class="n">random_state</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
+<span class="n">oof_probs</span> <span class="o">=</span> <span class="n">cross_val_predict</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">cv</span><span class="o">=</span><span class="n">cv</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s1">'predict_proba'</span><span class="p">)[:,</span> <span class="mi">1</span><span class="p">]</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Number of predictions:"</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">oof_probs</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell-outputWrapper">
+<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
+</div>
+<div class="jp-OutputArea jp-Cell-outputArea">
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>Number of predictions: 40000
+</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=8743db40-22ad-4f07-a097-2e0871c4ff25">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<p>The existing model uses five-fold cross-validation. This means that the training dataset is divided into five parts.</p>
+<p>For each round, the model learns from four parts and predicts the remaining part. This is known as out-of-fold (OOF) prediction.</p>
+<p>It is important because evaluating a model using the same rows it learned from could produce misleadingly good results.</p>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=50190e51-60f6-4488-ab84-cb3c1c390325">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [20]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="c1"># Creating a separate dataframe for error analysis</span>
+<span class="n">error_df</span> <span class="o">=</span> <span class="n">train</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+
+<span class="c1"># Adding actual outcomes and predicted probabilities</span>
+<span class="n">error_df</span><span class="p">[</span><span class="s1">'actual'</span><span class="p">]</span> <span class="o">=</span> <span class="n">y</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">()</span>
+<span class="n">error_df</span><span class="p">[</span><span class="s1">'predicted_probability'</span><span class="p">]</span> <span class="o">=</span> <span class="n">oof_probs</span>
+
+<span class="c1"># Converting probabilities into binary predictions</span>
+<span class="n">threshold</span> <span class="o">=</span> <span class="mf">0.5</span>
+
+<span class="n">error_df</span><span class="p">[</span><span class="s1">'predicted'</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">error_df</span><span class="p">[</span><span class="s1">'predicted_probability'</span><span class="p">]</span> <span class="o">&gt;=</span> <span class="n">threshold</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+
+<span class="c1"># Identifying incorrect predictions</span>
+<span class="n">error_df</span><span class="p">[</span><span class="s1">'is_error'</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">error_df</span><span class="p">[</span><span class="s1">'actual'</span><span class="p">]</span> <span class="o">!=</span> <span class="n">error_df</span><span class="p">[</span><span class="s1">'predicted'</span><span class="p">])</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+
+<span class="c1"># Previewing the results</span>
+<span class="n">error_df</span><span class="p">[[</span><span class="s1">'ID'</span><span class="p">,</span> <span class="s1">'segment'</span><span class="p">,</span> <span class="s1">'actual'</span><span class="p">,</span> <span class="s1">'predicted_probability'</span><span class="p">,</span> <span class="s1">'predicted'</span><span class="p">,</span> <span class="s1">'is_error'</span><span class="p">]]</span><span class="o">.</span><span class="n">head</span><span class="p">(</span><span class="mi">10</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell-outputWrapper">
+<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
+</div>
+<div class="jp-OutputArea jp-Cell-outputArea">
+<div class="jp-OutputArea-child jp-OutputArea-executeResult">
+<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[20]:</div>
+<div class="jp-RenderedHTMLCommon jp-RenderedHTML jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/html" tabindex="0">
+<div>
+<style scoped="">
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+<thead>
+<tr style="text-align: right;">
+<th></th>
+<th>ID</th>
+<th>segment</th>
+<th>actual</th>
+<th>predicted_probability</th>
+<th>predicted</th>
+<th>is_error</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th>0</th>
+<td>ID_C1DF84C4D2</td>
+<td>MVC</td>
+<td>1</td>
+<td>0.581452</td>
+<td>1</td>
+<td>0</td>
+</tr>
+<tr>
+<th>1</th>
+<td>ID_CB8B764D76</td>
+<td>MVC</td>
+<td>0</td>
+<td>0.010448</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<th>2</th>
+<td>ID_D40D58FC67</td>
+<td>MVC</td>
+<td>1</td>
+<td>0.349688</td>
+<td>0</td>
+<td>1</td>
+</tr>
+<tr>
+<th>3</th>
+<td>ID_CFD8F26581</td>
+<td>MVC</td>
+<td>0</td>
+<td>0.006927</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<th>4</th>
+<td>ID_20EB501231</td>
+<td>MVC</td>
+<td>0</td>
+<td>0.007433</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<th>5</th>
+<td>ID_B27891AEB8</td>
+<td>MVC</td>
+<td>0</td>
+<td>0.042973</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<th>6</th>
+<td>ID_71C6CD040B</td>
+<td>MVC</td>
+<td>0</td>
+<td>0.040480</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<th>7</th>
+<td>ID_D19A5EF71B</td>
+<td>MVC</td>
+<td>0</td>
+<td>0.019402</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<th>8</th>
+<td>ID_A7718EDB3F</td>
+<td>LVC</td>
+<td>0</td>
+<td>0.039810</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<th>9</th>
+<td>ID_DABF033C98</td>
+<td>LVC</td>
+<td>0</td>
+<td>0.029913</td>
+<td>0</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=fd2fe0f7-5ed6-4c7e-8be5-2a4daf69812c">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [21]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="c1"># Categorising each prediction</span>
+<span class="n">conditions</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="p">(</span><span class="n">error_df</span><span class="p">[</span><span class="s1">'actual'</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">error_df</span><span class="p">[</span><span class="s1">'predicted'</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">),</span>
+    <span class="p">(</span><span class="n">error_df</span><span class="p">[</span><span class="s1">'actual'</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">error_df</span><span class="p">[</span><span class="s1">'predicted'</span><span class="p">]</span> <span class="o">==</span> <span class="mi">1</span><span class="p">),</span>
+    <span class="p">(</span><span class="n">error_df</span><span class="p">[</span><span class="s1">'actual'</span><span class="p">]</span> <span class="o">==</span> <span class="mi">1</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">error_df</span><span class="p">[</span><span class="s1">'predicted'</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">),</span>
+    <span class="p">(</span><span class="n">error_df</span><span class="p">[</span><span class="s1">'actual'</span><span class="p">]</span> <span class="o">==</span> <span class="mi">1</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">error_df</span><span class="p">[</span><span class="s1">'predicted'</span><span class="p">]</span> <span class="o">==</span> <span class="mi">1</span><span class="p">)]</span>
+
+<span class="n">choices</span> <span class="o">=</span> <span class="p">[</span><span class="s1">'True Negative'</span><span class="p">,</span> <span class="s1">'False Positive'</span><span class="p">,</span> <span class="s1">'False Negative'</span><span class="p">,</span> <span class="s1">'True Positive'</span><span class="p">]</span>
+
+<span class="n">error_df</span><span class="p">[</span><span class="s1">'error_type'</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">select</span><span class="p">(</span><span class="n">conditions</span><span class="p">,</span> <span class="n">choices</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s1">'Unknown'</span><span class="p">)</span>
+
+<span class="n">error_df</span><span class="p">[</span><span class="s1">'error_type'</span><span class="p">]</span><span class="o">.</span><span class="n">value_counts</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell-outputWrapper">
+<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
+</div>
+<div class="jp-OutputArea jp-Cell-outputArea">
+<div class="jp-OutputArea-child jp-OutputArea-executeResult">
+<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[21]:</div>
+<div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
+<pre>error_type
+True Negative     33190
+False Negative     3602
+True Positive      2398
+False Positive      810
+Name: count, dtype: int64</pre>
+</div>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=6d5afd3f-344f-4482-a7d2-5419d67d6f9e">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [22]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="c1"># Establishing overall model performance</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Overall Model Performance"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"-"</span> <span class="o">*</span> <span class="mi">35</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="s2">"ROC-AUC:"</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span> <span class="n">roc_auc_score</span><span class="p">(</span><span class="n">error_df</span><span class="p">[</span><span class="s1">'actual'</span><span class="p">],</span> <span class="n">oof_probs</span><span class="p">),</span> <span class="mi">4</span><span class="p">))</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Log Loss:"</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">log_loss</span><span class="p">(</span><span class="n">error_df</span><span class="p">[</span><span class="s1">'actual'</span><span class="p">],</span> <span class="n">oof_probs</span><span class="p">),</span> <span class="mi">4</span><span class="p">))</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Accuracy:"</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">accuracy_score</span><span class="p">(</span><span class="n">error_df</span><span class="p">[</span><span class="s1">'actual'</span><span class="p">],</span> <span class="n">error_df</span><span class="p">[</span><span class="s1">'predicted'</span><span class="p">]),</span> <span class="mi">4</span><span class="p">))</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Precision:"</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">precision_score</span><span class="p">(</span><span class="n">error_df</span><span class="p">[</span><span class="s1">'actual'</span><span class="p">],</span> <span class="n">error_df</span><span class="p">[</span><span class="s1">'predicted'</span><span class="p">],</span> <span class="n">zero_division</span><span class="o">=</span><span class="mi">0</span><span class="p">),</span> <span class="mi">4</span><span class="p">))</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Recall:"</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">recall_score</span><span class="p">(</span><span class="n">error_df</span><span class="p">[</span><span class="s1">'actual'</span><span class="p">],</span> <span class="n">error_df</span><span class="p">[</span><span class="s1">'predicted'</span><span class="p">],</span> <span class="n">zero_division</span><span class="o">=</span><span class="mi">0</span><span class="p">),</span> <span class="mi">4</span><span class="p">))</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="s2">"Error Rate:"</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">error_df</span><span class="p">[</span><span class="s1">'is_error'</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">(),</span> <span class="mi">4</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell-outputWrapper">
+<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
+</div>
+<div class="jp-OutputArea jp-Cell-outputArea">
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>Overall Model Performance
+-----------------------------------
+ROC-AUC: 0.8925
+Log Loss: 0.2682
+Accuracy: 0.8897
+Precision: 0.7475
+Recall: 0.3997
+Error Rate: 0.1103
+</pre>
+</div>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=3ec2edc9-8dcf-4849-ab6e-d9891a1e37bb">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [23]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="c1">#Creating a reusable segment evaluation function</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">evaluate_segment</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">group_column</span><span class="p">):</span> 
+    
+    <span class="n">results</span> <span class="o">=</span> <span class="p">[]</span>
+
+    <span class="k">for</span> <span class="n">group_name</span><span class="p">,</span> <span class="n">group</span> <span class="ow">in</span> <span class="n">df</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="n">group_column</span><span class="p">):</span>
+
+        <span class="n">actual</span> <span class="o">=</span> <span class="n">group</span><span class="p">[</span><span class="s1">'actual'</span><span class="p">]</span>
+        <span class="n">predicted</span> <span class="o">=</span> <span class="n">group</span><span class="p">[</span><span class="s1">'predicted'</span><span class="p">]</span>
+        <span class="n">probs</span> <span class="o">=</span> <span class="n">group</span><span class="p">[</span><span class="s1">'predicted_probability'</span><span class="p">]</span>
+
+        <span class="n">tn</span><span class="p">,</span> <span class="n">fp</span><span class="p">,</span> <span class="n">fn</span><span class="p">,</span> <span class="n">tp</span> <span class="o">=</span> <span class="n">confusion_matrix</span><span class="p">(</span><span class="n">actual</span><span class="p">,</span> <span class="n">predicted</span><span class="p">,</span> <span class="n">labels</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">])</span><span class="o">.</span><span class="n">ravel</span><span class="p">()</span>
+
+        <span class="n">results</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s1">'group'</span><span class="p">:</span> <span class="n">group_name</span><span class="p">,</span> <span class="s1">'samples'</span><span class="p">:</span> <span class="nb">len</span><span class="p">(</span><span class="n">group</span><span class="p">),</span> <span class="s1">'stress_rate'</span><span class="p">:</span> <span class="n">actual</span><span class="o">.</span><span class="n">mean</span><span class="p">(),</span> <span class="s1">'predicted_stress_rate'</span><span class="p">:</span> <span class="n">predicted</span><span class="o">.</span><span class="n">mean</span><span class="p">(),</span> <span class="s1">'mean_probability'</span><span class="p">:</span> <span class="n">probs</span><span class="o">.</span><span class="n">mean</span><span class="p">(),</span>
+
+            <span class="s1">'accuracy'</span><span class="p">:</span> <span class="n">accuracy_score</span><span class="p">(</span><span class="n">actual</span><span class="p">,</span> <span class="n">predicted</span><span class="p">),</span> <span class="s1">'error_rate'</span><span class="p">:</span> <span class="p">(</span><span class="n">fp</span> <span class="o">+</span> <span class="n">fn</span><span class="p">)</span> <span class="o">/</span> <span class="nb">len</span><span class="p">(</span><span class="n">group</span><span class="p">),</span> <span class="s1">'precision'</span><span class="p">:</span> <span class="n">precision_score</span><span class="p">(</span><span class="n">actual</span><span class="p">,</span> <span class="n">predicted</span><span class="p">,</span> <span class="n">zero_division</span><span class="o">=</span><span class="mi">0</span><span class="p">),</span>
+
+            <span class="s1">'recall'</span><span class="p">:</span> <span class="n">recall_score</span><span class="p">(</span><span class="n">actual</span><span class="p">,</span> <span class="n">predicted</span><span class="p">,</span> <span class="n">zero_division</span><span class="o">=</span><span class="mi">0</span><span class="p">),</span> <span class="s1">'f1_score'</span><span class="p">:</span> <span class="n">f1_score</span><span class="p">(</span><span class="n">actual</span><span class="p">,</span> <span class="n">predicted</span><span class="p">,</span> <span class="n">zero_division</span><span class="o">=</span><span class="mi">0</span><span class="p">),</span>
+
+            <span class="s1">'false_positives'</span><span class="p">:</span> <span class="n">fp</span><span class="p">,</span> <span class="s1">'false_negatives'</span><span class="p">:</span> <span class="n">fn</span><span class="p">,</span> <span class="s1">'false_positive_rate'</span><span class="p">:</span> <span class="p">(</span><span class="n">fp</span> <span class="o">/</span> <span class="p">(</span><span class="n">fp</span> <span class="o">+</span> <span class="n">tn</span><span class="p">)</span> <span class="k">if</span> <span class="p">(</span><span class="n">fp</span> <span class="o">+</span> <span class="n">tn</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">),</span>
+
+            <span class="s1">'false_negative_rate'</span><span class="p">:</span> <span class="p">(</span><span class="n">fn</span> <span class="o">/</span> <span class="p">(</span><span class="n">fn</span> <span class="o">+</span> <span class="n">tp</span><span class="p">)</span> <span class="k">if</span> <span class="p">(</span><span class="n">fn</span> <span class="o">+</span> <span class="n">tp</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">),</span>
+
+            <span class="s1">'log_loss'</span><span class="p">:</span> <span class="n">log_loss</span><span class="p">(</span><span class="n">actual</span><span class="p">,</span> <span class="n">probs</span><span class="p">,</span> <span class="n">labels</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">]),</span> <span class="s1">'roc_auc'</span><span class="p">:</span> <span class="p">(</span><span class="n">roc_auc_score</span><span class="p">(</span><span class="n">actual</span><span class="p">,</span> <span class="n">probs</span><span class="p">)</span> <span class="k">if</span> <span class="n">actual</span><span class="o">.</span><span class="n">nunique</span><span class="p">()</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="k">else</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">)})</span>
+
+    <span class="k">return</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">results</span><span class="p">)</span><span class="o">.</span><span class="n">sort_values</span><span class="p">(</span><span class="s1">'log_loss'</span><span class="p">,</span> <span class="n">ascending</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="o">.</span><span class="n">reset_index</span><span class="p">(</span><span class="n">drop</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=7a3c08d5-2712-4450-b39b-57f5a4ec64f4">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [24]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="c1"># Analyzing actual customer segment</span>
+<span class="n">segment_results</span> <span class="o">=</span> <span class="n">evaluate_segment</span><span class="p">(</span><span class="n">error_df</span><span class="p">,</span> <span class="s1">'segment'</span><span class="p">)</span>
+
+<span class="n">display</span><span class="p">(</span><span class="n">segment_results</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">4</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell-outputWrapper">
+<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
+</div>
+<div class="jp-OutputArea jp-Cell-outputArea">
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedHTMLCommon jp-RenderedHTML jp-OutputArea-output" data-mime-type="text/html" tabindex="0">
+<div>
+<style scoped="">
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+<thead>
+<tr style="text-align: right;">
+<th></th>
+<th>group</th>
+<th>samples</th>
+<th>stress_rate</th>
+<th>predicted_stress_rate</th>
+<th>mean_probability</th>
+<th>accuracy</th>
+<th>error_rate</th>
+<th>precision</th>
+<th>recall</th>
+<th>f1_score</th>
+<th>false_positives</th>
+<th>false_negatives</th>
+<th>false_positive_rate</th>
+<th>false_negative_rate</th>
+<th>log_loss</th>
+<th>roc_auc</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th>0</th>
+<td>HVC</td>
+<td>3736</td>
+<td>0.1903</td>
+<td>0.1119</td>
+<td>0.1835</td>
+<td>0.8477</td>
+<td>0.1523</td>
+<td>0.6699</td>
+<td>0.3938</td>
+<td>0.4960</td>
+<td>138</td>
+<td>431</td>
+<td>0.0456</td>
+<td>0.6062</td>
+<td>0.3530</td>
+<td>0.8472</td>
+</tr>
+<tr>
+<th>1</th>
+<td>LVC</td>
+<td>15732</td>
+<td>0.1723</td>
+<td>0.1008</td>
+<td>0.1681</td>
+<td>0.8788</td>
+<td>0.1212</td>
+<td>0.7535</td>
+<td>0.4410</td>
+<td>0.5563</td>
+<td>391</td>
+<td>1515</td>
+<td>0.0300</td>
+<td>0.5590</td>
+<td>0.2884</td>
+<td>0.8929</td>
+</tr>
+<tr>
+<th>2</th>
+<td>MVC</td>
+<td>20532</td>
+<td>0.1256</td>
+<td>0.0586</td>
+<td>0.1202</td>
+<td>0.9057</td>
+<td>0.0943</td>
+<td>0.7666</td>
+<td>0.3579</td>
+<td>0.4880</td>
+<td>281</td>
+<td>1656</td>
+<td>0.0157</td>
+<td>0.6421</td>
+<td>0.2372</td>
+<td>0.8987</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=09542853">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h3 id="Classification-threshold-analysis">Classification threshold analysis<a class="anchor-link" href="#Classification-threshold-analysis">¶</a></h3><p>The cut-offs below are diagnostic only; Log Loss and ROC-AUC use the original probabilities.</p>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=540901fe">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [25]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="n">threshold_results</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="k">for</span> <span class="n">cutoff</span> <span class="ow">in</span> <span class="p">[</span><span class="mf">0.15</span><span class="p">,</span> <span class="mf">0.20</span><span class="p">,</span> <span class="mf">0.30</span><span class="p">,</span> <span class="mf">0.50</span><span class="p">]:</span>
+    <span class="n">predictions</span> <span class="o">=</span> <span class="p">(</span><span class="n">oof_probs</span> <span class="o">&gt;=</span> <span class="n">cutoff</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+    <span class="n">tn</span><span class="p">,</span> <span class="n">fp</span><span class="p">,</span> <span class="n">fn</span><span class="p">,</span> <span class="n">tp</span> <span class="o">=</span> <span class="n">confusion_matrix</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">predictions</span><span class="p">,</span> <span class="n">labels</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">])</span><span class="o">.</span><span class="n">ravel</span><span class="p">()</span>
+    <span class="n">threshold_results</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s1">'Threshold'</span><span class="p">:</span> <span class="n">cutoff</span><span class="p">,</span> <span class="s1">'Recall (%)'</span><span class="p">:</span> <span class="mi">100</span> <span class="o">*</span> <span class="n">tp</span> <span class="o">/</span> <span class="p">(</span><span class="n">tp</span> <span class="o">+</span> <span class="n">fn</span><span class="p">),</span> <span class="s1">'Stress cases caught'</span><span class="p">:</span> <span class="n">tp</span><span class="p">,</span> <span class="s1">'Missed stress cases'</span><span class="p">:</span> <span class="n">fn</span><span class="p">,</span> <span class="s1">'False alarms'</span><span class="p">:</span> <span class="n">fp</span><span class="p">,</span> <span class="s1">'False alarm rate (%)'</span><span class="p">:</span> <span class="mi">100</span> <span class="o">*</span> <span class="n">fp</span> <span class="o">/</span> <span class="p">(</span><span class="n">fp</span> <span class="o">+</span> <span class="n">tn</span><span class="p">)})</span>
+<span class="n">threshold_df</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">threshold_results</span><span class="p">)</span>
+<span class="n">display</span><span class="p">(</span><span class="n">threshold_df</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">2</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell-outputWrapper">
+<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
+</div>
+<div class="jp-OutputArea jp-Cell-outputArea">
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedHTMLCommon jp-RenderedHTML jp-OutputArea-output" data-mime-type="text/html" tabindex="0">
+<div>
+<style scoped="">
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+<thead>
+<tr style="text-align: right;">
+<th></th>
+<th>Threshold</th>
+<th>Recall (%)</th>
+<th>Stress cases caught</th>
+<th>Missed stress cases</th>
+<th>False alarms</th>
+<th>False alarm rate (%)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th>0</th>
+<td>0.15</td>
+<td>81.88</td>
+<td>4913</td>
+<td>1087</td>
+<td>6778</td>
+<td>19.94</td>
+</tr>
+<tr>
+<th>1</th>
+<td>0.20</td>
+<td>74.78</td>
+<td>4487</td>
+<td>1513</td>
+<td>4984</td>
+<td>14.66</td>
+</tr>
+<tr>
+<th>2</th>
+<td>0.30</td>
+<td>63.02</td>
+<td>3781</td>
+<td>2219</td>
+<td>2796</td>
+<td>8.22</td>
+</tr>
+<tr>
+<th>3</th>
+<td>0.50</td>
+<td>39.97</td>
+<td>2398</td>
+<td>3602</td>
+<td>810</td>
+<td>2.38</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=8fe30220">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h3 id="Segment-level-findings-and-conclusion">Segment-level findings and conclusion<a class="anchor-link" href="#Segment-level-findings-and-conclusion">¶</a></h3><p>The HVC customer segment remains the hardest group for the final model, recording the highest Log Loss of 0.3530 and an ROC-AUC of 0.8472. It also has the highest classification error rate of 15.23%.</p>
+<p>Although the final model improves the overall ROC-AUC to 0.8925 and reduces Log Loss to 0.2682, it still misses 60.03% (3,602) of actual financial stress cases at the default threshold of 0.5.</p>
+<p>Lowering the threshold to 0.30 increases recall from 39.97% to 63.02%, while increasing the false alarm rate from 2.38% to 8.22%.</p>
+<p><strong>Recommendation:</strong> Evaluate lower classification thresholds on independent validation data to improve early detection of financially stressed customers while maintaining an acceptable false alarm rate. The original predicted probabilities should be retained for competition scoring.</p>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=b67bd6c8">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [26]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">IPython.display</span><span class="w"> </span><span class="kn">import</span> <span class="n">Markdown</span>
+<span class="n">hardest</span> <span class="o">=</span> <span class="n">segment_results</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">segment_results</span><span class="p">[</span><span class="s1">'log_loss'</span><span class="p">]</span><span class="o">.</span><span class="n">idxmax</span><span class="p">()]</span>
+<span class="n">default</span> <span class="o">=</span> <span class="n">threshold_df</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">threshold_df</span><span class="p">[</span><span class="s1">'Threshold'</span><span class="p">]</span> <span class="o">==</span> <span class="mf">0.50</span><span class="p">]</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+<span class="n">display</span><span class="p">(</span><span class="n">Markdown</span><span class="p">(</span><span class="sa">f</span><span class="s2">"**</span><span class="si">{</span><span class="n">hardest</span><span class="p">[</span><span class="s1">'group'</span><span class="p">]</span><span class="si">}</span><span class="s2">** is the hardest customer segment by Log Loss (</span><span class="si">{</span><span class="n">hardest</span><span class="p">[</span><span class="s1">'log_loss'</span><span class="p">]</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2">), with ROC-AUC of </span><span class="si">{</span><span class="n">hardest</span><span class="p">[</span><span class="s1">'roc_auc'</span><span class="p">]</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2">. At the 0.5 cut-off, the final model misses </span><span class="si">{</span><span class="mi">100</span><span class="o">-</span><span class="n">default</span><span class="p">[</span><span class="s1">'Recall (%)'</span><span class="p">]</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">% of actual stress cases (</span><span class="si">{</span><span class="nb">int</span><span class="p">(</span><span class="n">default</span><span class="p">[</span><span class="s1">'Missed stress cases'</span><span class="p">])</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> snapshots). Lower cut-offs trade fewer missed cases for more false alarms. We recommend evaluating a lower alert threshold on independent validation data, balancing recall and false alarms while retaining probabilities for competition scoring."</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell-outputWrapper">
+<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
+</div>
+<div class="jp-OutputArea jp-Cell-outputArea">
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-OutputArea-output" data-mime-type="text/markdown" tabindex="0">
+<p><strong>HVC</strong> is the hardest customer segment by Log Loss (0.3530), with ROC-AUC of 0.8472. At the 0.5 cut-off, the final model misses 60.03% of actual stress cases (3,602 snapshots). Lower cut-offs trade fewer missed cases for more false alarms. We recommend evaluating a lower alert threshold on independent validation data, balancing recall and false alarms while retaining probabilities for competition scoring.</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=95a60472-2026-4b37-83d9-89d0d9c74a40">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h3 id="Where-the-model-is-wrong-(error-analysis-contributed-by-Aladeokin-Blessing)">Where the model is wrong (error analysis contributed by Aladeokin-Blessing)<a class="anchor-link" href="#Where-the-model-is-wrong-(error-analysis-contributed-by-Aladeokin-Blessing)">¶</a></h3><p>At the default 0.5 cut-off the final model catches only 40% of stressed customers (2,398 of 6,000), though overall accuracy is 89% against 85% for always predicting no stress. HVC is the hardest segment (ROC-AUC 0.847 against 0.893 and 0.899 for LVC and MVC). Lowering the cut-off to 0.15 catches 82% of stressed customers at a false-alarm rate of 20%. These cut-offs were evaluated on the same out-of-fold predictions, so they are slightly optimistic, and the choice depends on the relative cost of missing a stressed customer and of a false alarm.</p>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=4208c592-b9ae-48d4-9af8-ee613c4d22cf">
 <div class="jp-Cell-inputWrapper" tabindex="0">
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
